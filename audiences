@@ -1,0 +1,321 @@
+import React, { useState } from 'react';
+import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, LabelList } from 'recharts';
+import { TrendingUp, Users, MousePointer, DollarSign, Activity, Calendar } from 'lucide-react';
+
+// --- BRANDING CONSTANTS ---
+const COLORS = {
+  darkBlue: '#00112E',
+  white: '#FFFFFF',
+  lightBlue: '#AEE2FA',
+  green: '#508E40',
+  red: '#D80000',
+  yellow: '#FFD500',
+  cyan: '#C0FFFF',
+};
+
+// --- DATA (Processed from Audience Overview.csv) ---
+
+// 1. Spend Distribution by Target Audience
+const spendData = [
+  { name: 'Broad Targeting', value: 107198, color: COLORS.red },
+  { name: 'Brand Researchers', value: 50609, color: COLORS.yellow },
+  { name: 'Tourists', value: 43563, color: COLORS.green },
+  { name: 'Theatergoers', value: 31305, color: COLORS.lightBlue },
+  { name: 'Lookalikes', value: 12358, color: COLORS.cyan },
+  { name: 'Other', value: 58000, color: '#4B5563' }, // Aggregated remaining
+];
+
+// 2. Top Performing by Impressions (Top 10)
+const impressionData = [
+  { name: 'Tourists (Sojern)', value: 4753488 },
+  { name: 'Broad Targeting', value: 3851952 },
+  { name: 'Holiday Genre', value: 1552226 },
+  { name: 'Group Events', value: 1324170 },
+  { name: 'Site Remarketing', value: 1293423 },
+  { name: 'Display (Tourists)', value: 1160990 },
+  { name: 'Inmarket Trips NYC', value: 1103432 },
+  { name: 'Theatergoers NY', value: 1043633 },
+  { name: 'Broad Female', value: 1022586 },
+  { name: 'Theatergoers Nec', value: 970066 },
+];
+
+// 3. Top Performing by Engagement/Clicks (Top 10)
+const engagementData = [
+  { name: 'Tourists (Sojern)', value: 82959 },
+  { name: 'Brand Researchers', value: 33244 },
+  { name: 'Nostalgia Nuts', value: 26592 },
+  { name: 'Situation Exchange', value: 16043 },
+  { name: 'Theatergoers NY', value: 7354 },
+  { name: 'Site Remarketing', value: 7053 },
+  { name: 'Gamers/Cosplay', value: 7015 },
+  { name: 'LGBTQ Pop Culture', value: 4769 },
+  { name: 'Group Events', value: 4719 },
+  { name: 'Site Visitors', value: 4268 },
+];
+
+// 4. Top ROI (Filtered for meaningful spend > $1800)
+const roiData = [
+  { name: 'Brand Researchers', roi: 27.20, spend: 18118 },
+  { name: 'Site Remarketing', roi: 7.68, spend: 15220 },
+  { name: 'Official Site RM', roi: 7.52, spend: 12895 },
+  { name: 'Black Friday', roi: 5.16, spend: 4815 },
+  { name: 'Tourists (Sojern)', roi: 4.39, spend: 29932 },
+  { name: 'Broad Targeting', roi: 2.73, spend: 3806 },
+  { name: 'Video/CTV', roi: 2.16, spend: 4504 },
+  { name: 'Site Visitors', roi: 2.11, spend: 4272 },
+  { name: 'Parents of Teens', roi: 2.07, spend: 2608 },
+  { name: 'Heathers Interests', roi: 1.93, spend: 2641 },
+];
+
+// --- COMPONENTS ---
+
+const Card = ({ title, icon: Icon, children, className = "" }) => (
+  <div className={`rounded-xl border-2 border-opacity-30 bg-[#00112E] shadow-2xl overflow-hidden flex flex-col ${className}`}
+       style={{ borderColor: COLORS.lightBlue }}>
+    <div className="p-4 border-b border-opacity-20 flex items-center gap-2" style={{ borderColor: COLORS.lightBlue }}>
+      {Icon && <Icon size={20} color={COLORS.yellow} />}
+      <h3 className="text-lg font-bold tracking-wider uppercase" style={{ color: COLORS.white, fontFamily: '"Oswald", sans-serif' }}>
+        {title}
+      </h3>
+    </div>
+    <div className="p-4 flex-1 min-h-[300px]">
+      {children}
+    </div>
+  </div>
+);
+
+const KPICard = ({ label, value, subtext, color }) => (
+  <div className="rounded-lg p-6 border-l-4 bg-[#051a3d] shadow-lg" style={{ borderColor: color }}>
+    <p className="text-sm uppercase tracking-widest mb-1 opacity-80" style={{ color: COLORS.lightBlue }}>{label}</p>
+    <p className="text-3xl font-black" style={{ color: COLORS.white }}>{value}</p>
+    {subtext && <p className="text-xs mt-2" style={{ color: color }}>{subtext}</p>}
+  </div>
+);
+
+const CustomTooltip = ({ active, payload, label, prefix = "", suffix = "" }) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="bg-[#00112E] border border-[#AEE2FA] p-3 rounded shadow-xl">
+        <p className="font-bold text-[#FFD500] mb-1">{label}</p>
+        <p className="text-white">
+          {prefix}{payload[0].value.toLocaleString()}{suffix}
+        </p>
+        {payload[0].payload.spend && (
+           <p className="text-xs text-[#AEE2FA] mt-1">Spend: ${payload[0].payload.spend.toLocaleString()}</p>
+        )}
+      </div>
+    );
+  }
+  return null;
+};
+
+export default function HeathersDashboard() {
+  const [hoveredSlice, setHoveredSlice] = useState(null);
+
+  return (
+    <div className="min-h-screen w-full font-sans selection:bg-[#FFD500] selection:text-[#00112E]"
+         style={{ backgroundColor: COLORS.darkBlue, color: COLORS.white }}>
+      
+      {/* Import specific font for headers if possible, otherwise rely on sans-serif */}
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@400;700&family=Roboto:wght@300;400;700&display=swap');
+        body { font-family: 'Roboto', sans-serif; }
+        h1, h2, h3, h4 { font-family: 'Oswald', sans-serif; }
+      `}</style>
+
+      {/* HEADER */}
+      <header className="w-full p-6 border-b border-opacity-20 relative overflow-hidden" style={{ borderColor: COLORS.lightBlue }}>
+        <div className="absolute top-0 right-0 w-64 h-64 bg-[#D80000] opacity-5 rounded-full blur-3xl -mr-32 -mt-32 pointer-events-none"></div>
+        <div className="absolute top-0 left-0 w-64 h-64 bg-[#508E40] opacity-5 rounded-full blur-3xl -ml-32 -mt-32 pointer-events-none"></div>
+        
+        <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+          <div className="flex items-center gap-4">
+            {/* Logo Simulation */}
+            <div className="flex flex-col items-start">
+              <h1 className="text-4xl md:text-5xl font-black italic uppercase tracking-tighter leading-none" 
+                  style={{ 
+                    textShadow: '3px 3px 0px #D80000',
+                    color: COLORS.white
+                  }}>
+                Heathers
+              </h1>
+              <span className="text-sm md:text-lg tracking-[0.4em] uppercase font-bold" style={{ color: COLORS.yellow }}>The Musical</span>
+            </div>
+            <div className="h-12 w-0.5 bg-opacity-30 mx-4 hidden md:block" style={{ backgroundColor: COLORS.lightBlue }}></div>
+            <div>
+              <h2 className="text-xl font-bold uppercase" style={{ color: COLORS.lightBlue }}>Audience Performance</h2>
+              <p className="text-sm opacity-70">Quarterly Dashboard</p>
+            </div>
+          </div>
+          
+          <div className="flex gap-2">
+            <span className="px-3 py-1 rounded border border-[#508E40] text-[#508E40] text-xs font-bold uppercase tracking-wider bg-[#508E40] bg-opacity-10">
+              Q3 Data
+            </span>
+            <span className="px-3 py-1 rounded border border-[#FFD500] text-[#FFD500] text-xs font-bold uppercase tracking-wider bg-[#FFD500] bg-opacity-10">
+              Digital
+            </span>
+          </div>
+        </div>
+      </header>
+
+      {/* MAIN CONTENT */}
+      <main className="max-w-7xl mx-auto p-6 space-y-8">
+        
+        {/* KPI ROW */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <KPICard label="Total Spend" value="$296.9k" color={COLORS.red} />
+          <KPICard label="Total Impressions" value="19.4M" color={COLORS.lightBlue} />
+          <KPICard label="Total Clicks" value="231k" subtext="1.19% Avg CTR" color={COLORS.yellow} />
+          <KPICard label="Est. Revenue" value="$874k" subtext="2.94x ROI Avg" color={COLORS.green} />
+        </div>
+
+        {/* TOP ROW: SPEND & ROI */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          
+          {/* SPEND DISTRIBUTION */}
+          <Card title="Spend Distribution" icon={DollarSign}>
+            <div className="h-full w-full flex flex-col md:flex-row items-center justify-center gap-8">
+              <div className="h-[300px] w-full md:w-1/2">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={spendData}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={60}
+                      outerRadius={100}
+                      paddingAngle={2}
+                      dataKey="value"
+                      stroke="none"
+                      onMouseEnter={(_, index) => setHoveredSlice(index)}
+                      onMouseLeave={() => setHoveredSlice(null)}
+                    >
+                      {spendData.map((entry, index) => (
+                        <Cell 
+                          key={`cell-${index}`} 
+                          fill={entry.color} 
+                          stroke={hoveredSlice === index ? COLORS.white : 'none'}
+                          strokeWidth={2}
+                          style={{ filter: hoveredSlice === index ? 'drop-shadow(0 0 8px rgba(255,255,255,0.5))' : 'none', transition: 'all 0.3s' }}
+                        />
+                      ))}
+                    </Pie>
+                    <Tooltip content={<CustomTooltip prefix="$" />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              
+              {/* Custom Legend */}
+              <div className="w-full md:w-1/2 grid grid-cols-1 gap-2 text-sm">
+                {spendData.map((item, idx) => (
+                  <div key={idx} className="flex items-center gap-3">
+                    <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }}></div>
+                    <span className="flex-1 text-xs uppercase tracking-wide opacity-80">{item.name}</span>
+                    <span className="font-bold font-mono text-[#AEE2FA]">${(item.value / 1000).toFixed(1)}k</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="text-center mt-4 text-xs italic opacity-50">
+              *Filtered for major audience groups
+            </div>
+          </Card>
+
+          {/* ROI CHART */}
+          <Card title="Top Performing by ROI (High Spend)" icon={TrendingUp}>
+            <div className="h-[350px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={roiData}
+                  layout="vertical"
+                  margin={{ top: 5, right: 30, left: 20, bottom: 5 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#1e3a66" />
+                  <XAxis type="number" stroke={COLORS.lightBlue} tick={{fill: COLORS.lightBlue}} />
+                  <YAxis type="category" dataKey="name" width={140} stroke={COLORS.lightBlue} tick={{fill: COLORS.white, fontSize: 11}} interval={0} />
+                  <Tooltip 
+                    cursor={{fill: '#ffffff10'}}
+                    content={({ active, payload, label }) => {
+                        if (active && payload && payload.length) {
+                        return (
+                            <div className="bg-[#00112E] border border-[#508E40] p-3 rounded shadow-xl">
+                            <p className="font-bold text-[#508E40] mb-1">{label}</p>
+                            <p className="text-white">ROI: {payload[0].value}x</p>
+                            <p className="text-xs text-gray-400">Spend: ${payload[0].payload.spend.toLocaleString()}</p>
+                            </div>
+                        );
+                        }
+                        return null;
+                    }}
+                  />
+                  <Bar dataKey="roi" fill={COLORS.green} radius={[0, 4, 4, 0]} barSize={20}>
+                    <LabelList dataKey="roi" position="right" fill={COLORS.white} fontSize={10} formatter={(val) => `${val}x`} />
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="text-center mt-2 text-xs text-[#508E40]">
+              *Excludes audiences with spend &lt; $1,800 to ensure statistical significance
+            </div>
+          </Card>
+
+        </div>
+
+        {/* BOTTOM ROW: IMPRESSIONS & ENGAGEMENT */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+          {/* IMPRESSIONS */}
+          <Card title="Top Impressions (Reach)" icon={Users}>
+            <div className="h-[350px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={impressionData}
+                  margin={{ top: 20, right: 30, left: 20, bottom: 70 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1e3a66" />
+                  <XAxis dataKey="name" stroke={COLORS.lightBlue} angle={-45} textAnchor="end" height={80} interval={0} tick={{fontSize: 10}} />
+                  <YAxis stroke={COLORS.lightBlue} tickFormatter={(val) => `${(val/1000000).toFixed(1)}M`} />
+                  <Tooltip content={<CustomTooltip suffix=" imps" />} cursor={{fill: '#ffffff10'}} />
+                  <Bar dataKey="value" fill={COLORS.lightBlue} radius={[4, 4, 0, 0]} barSize={30} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+
+          {/* ENGAGEMENT */}
+          <Card title="Top Engagement (Clicks)" icon={MousePointer}>
+            <div className="h-[350px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={engagementData}
+                  margin={{ top: 20, right: 30, left: 20, bottom: 70 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#1e3a66" />
+                  <XAxis dataKey="name" stroke={COLORS.lightBlue} angle={-45} textAnchor="end" height={80} interval={0} tick={{fontSize: 10}} />
+                  <YAxis stroke={COLORS.lightBlue} tickFormatter={(val) => `${(val/1000).toFixed(0)}k`} />
+                  <Tooltip content={<CustomTooltip suffix=" clicks" />} cursor={{fill: '#ffffff10'}} />
+                  <Bar dataKey="value" fill={COLORS.yellow} radius={[4, 4, 0, 0]} barSize={30} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </Card>
+
+        </div>
+
+        {/* FOOTER */}
+        <footer className="w-full py-8 border-t border-opacity-20 flex justify-between items-end" style={{ borderColor: COLORS.lightBlue }}>
+          <div>
+             <h4 className="text-2xl font-black uppercase italic" style={{ color: COLORS.white }}>Heathers</h4>
+             <p className="text-xs opacity-50">Audience Intelligence Unit</p>
+          </div>
+          <div className="text-right">
+             <div className="h-1 w-24 mb-2 ml-auto" style={{ background: `linear-gradient(90deg, ${COLORS.red}, ${COLORS.yellow}, ${COLORS.green})` }}></div>
+             <p className="text-xs opacity-50">Confidential Data • 2025</p>
+          </div>
+        </footer>
+
+      </main>
+    </div>
+  );
+}
